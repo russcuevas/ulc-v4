@@ -699,14 +699,26 @@ class SecretaryClientsController extends Controller
                 }
             }
 
-            $latestLoan = $loans[$c->id]->first() ?? null;
+            $clientLoans = $loans[$c->id] ?? collect();
+            // Look for any active loan with positive balance first, otherwise latest loan
+            $latestLoan = $clientLoans->first(function ($l) {
+                return (float)($l->balance ?? 0) > 0 && ($l->status ?? '') !== 'paid';
+            }) ?? $clientLoans->first() ?? null;
+
             $balance = (float)($latestLoan->balance ?? 0);
-            $hasBalance = ($balance > 0);
+            $isLoanPaid = ($latestLoan && (($latestLoan->status ?? '') === 'paid' || $balance <= 0));
+            $hasBalance = ($balance > 0 && !$isLoanPaid);
             $loanEnd = !empty($latestLoan->loan_to) ? \Carbon\Carbon::parse($latestLoan->loan_to)->startOfDay() : null;
 
             // Determine if lapsed or active
             $isLapsed = ($hasBalance && $loanEnd && $compareDate->gt($loanEnd)) || (!empty($clientLapsedPayments[$c->id]) && $hasBalance);
             $isActive = (!$isLapsed) && ($hasBalance || $totalPaidThisWeek > 0);
+
+            // Exclude clients who are zero balance / already paid and have no payments this week
+            // (If they made a payment within this week, keep them so collection totals remain accurate)
+            if (!$hasBalance && $totalPaidThisWeek <= 0) {
+                continue;
+            }
 
             // Filter by type (only apply if specific clients were not manually chosen)
             if (empty($filterClientIds)) {
@@ -733,6 +745,8 @@ class SecretaryClientsController extends Controller
             $reportRows[] = (object)[
                 'client_id' => $c->id,
                 'fullname' => $displayName,
+                'balance' => $balance,
+                'has_balance' => $hasBalance,
                 'has_zero_payment' => ($totalPaidThisWeek <= 0),
                 'payments' => $clientPayments,
                 'payment_details' => $clientPaymentDetails,

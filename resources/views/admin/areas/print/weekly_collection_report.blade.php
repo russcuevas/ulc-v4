@@ -672,6 +672,9 @@
                 </thead>
                 <tbody>
                     @forelse ($reportRows as $row)
+                        @if ($row->has_zero_payment && isset($row->has_balance) && !$row->has_balance)
+                            @continue
+                        @endif
                         <tr>
                             <td class="client-name-cell {{ $row->has_zero_payment ? 'text-no-payment' : '' }}">
                                 {{ $row->fullname }}
