@@ -114,6 +114,10 @@
             color: #c92a2a !important;
         }
 
+        .client-name-cell.text-from-sa {
+            color: #15803d !important;
+        }
+
         .paid-cell {
             text-align: right;
             font-weight: 600;
@@ -411,6 +415,12 @@
                 font-size: 11px !important;
             }
 
+            .client-name-cell.text-from-sa {
+                color: #15803d !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
             .no-payment-cell {
                 background-color: #fff4f4 !important;
                 -webkit-print-color-adjust: exact !important;
@@ -676,7 +686,12 @@
                             @continue
                         @endif
                         <tr>
-                            <td class="client-name-cell {{ $row->has_zero_payment ? 'text-no-payment' : '' }}">
+                            @php
+                                $nameColorClass = !empty($row->from_sa)
+                                    ? 'text-from-sa'
+                                    : ($row->has_zero_payment ? 'text-no-payment' : '');
+                            @endphp
+                            <td class="client-name-cell {{ $nameColorClass }}">
                                 {{ $row->fullname }}
                             </td>
                             @foreach ($dates as $date)

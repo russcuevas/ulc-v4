@@ -160,7 +160,12 @@
                                         <tbody>
                                             @foreach ($clients as $client)
                                                 <tr>
-                                                    <td>{{ $client->fullname }}</td>
+                                                    <td>
+                                                        <span class="{{ !empty($client->from_sa) ? 'text-success font-weight-bold' : '' }}">{{ $client->fullname }}</span>
+                                                        @if (!empty($client->from_sa))
+                                                            <span class="badge badge-success ml-1">FROM SA</span>
+                                                        @endif
+                                                    </td>
                                                     <td>{{ $client->phone }}</td>
                                                     <td>{{ $client->phone_number_2 }}</td>
                                                     <td>{{ $client->gender }}</td>

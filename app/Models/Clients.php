@@ -14,7 +14,12 @@ class Clients extends Model
         'phone',
         'phone_number_2',
         'area_id',
+        'from_sa',
         'gender',
         'created_by',
+    ];
+
+    protected $casts = [
+        'from_sa' => 'boolean',
     ];
 }

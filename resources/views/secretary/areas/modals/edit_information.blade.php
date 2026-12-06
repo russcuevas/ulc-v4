@@ -51,9 +51,10 @@
                             @if (isset($allAreas) && count($allAreas) > 0)
                                 <div class="form-group">
                                     <label>Assigned Area / Location</label>
-                                    <select name="area_id" class="form-control" required>
+                                    <select name="area_id" id="sec_edit_info_area_id" class="form-control" data-initial-area-name="{{ $areas_name ?? '' }}" required>
                                         @foreach ($allAreas as $areaOption)
                                             <option value="{{ $areaOption->id }}"
+                                                data-area-name="{{ $areaOption->areas_name }}"
                                                 {{ ($client->area_id == $areaOption->id || ($location_name == $areaOption->location_name && $areas_name == $areaOption->areas_name)) ? 'selected' : '' }}>
                                                 {{ $areaOption->location_name }} - [{{ $areaOption->areas_name }}]
                                             </option>
@@ -64,6 +65,19 @@
                                     </small>
                                 </div>
                             @endif
+
+                            <div class="form-group mt-2 mb-0 p-2 rounded" style="background-color: #f0fdf4; border: 1px solid #bbf7d0;">
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input" id="sec_edit_info_from_sa" name="from_sa" value="1"
+                                        {{ !empty($client->from_sa) ? 'checked' : '' }}>
+                                    <label class="custom-control-label font-weight-bold text-success" for="sec_edit_info_from_sa" style="cursor: pointer;">
+                                        FROM SA
+                                    </label>
+                                </div>
+                                <small class="text-muted d-block mt-1">
+                                    <i class="fas fa-info-circle"></i> Check if this client came from an SA area (e.g. FC-SA1). Checked clients appear in <strong class="text-success">green</strong> on the Weekly Collection Report.
+                                </small>
+                            </div>
                         </div>
 
                         <!-- Latest Loan Info -->
@@ -154,13 +168,32 @@
 
 <script>
     // Date calculation for Edit Information Modal (Secretary)
-    document.getElementById('sec_edit_info_loan_from').addEventListener('change', function() {
-        const fromDate = this.value;
-        if (fromDate) {
-            const date = new Date(fromDate);
-            date.setDate(date.getDate() + 99);
-            const toDate = date.toISOString().split('T')[0];
-            document.getElementById('sec_edit_info_loan_to').value = toDate;
-        }
-    });
+    const secEditInfoLoanFrom = document.getElementById('sec_edit_info_loan_from');
+    if (secEditInfoLoanFrom) {
+        secEditInfoLoanFrom.addEventListener('change', function() {
+            const fromDate = this.value;
+            if (fromDate) {
+                const date = new Date(fromDate);
+                date.setDate(date.getDate() + 99);
+                const toDate = date.toISOString().split('T')[0];
+                document.getElementById('sec_edit_info_loan_to').value = toDate;
+            }
+        });
+    }
+
+    // Auto-check FROM SA when moving a client out of any SA area into a regular area
+    const secEditInfoAreaSelect = document.getElementById('sec_edit_info_area_id');
+    const secEditInfoFromSaCheckbox = document.getElementById('sec_edit_info_from_sa');
+    if (secEditInfoAreaSelect && secEditInfoFromSaCheckbox) {
+        const isSaArea = (name) => /(?:^|[^a-zA-Z])SA(?:\d|[^a-zA-Z]|$)/i.test((name || '').trim());
+        const initialAreaName = secEditInfoAreaSelect.getAttribute('data-initial-area-name') || '';
+
+        secEditInfoAreaSelect.addEventListener('change', function() {
+            const selectedOption = this.options[this.selectedIndex];
+            const targetAreaName = selectedOption ? (selectedOption.getAttribute('data-area-name') || '') : '';
+            if (isSaArea(initialAreaName) && !isSaArea(targetAreaName)) {
+                secEditInfoFromSaCheckbox.checked = true;
+            }
+        });
+    }
 </script>

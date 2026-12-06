@@ -148,6 +148,15 @@ class AdminManilaClientsController extends Controller
         return view('admin.areas.manila.view_loans', compact('areas_name', 'location_name', 'client', 'loans', 'allAreas'));
     }
 
+    private function isSaAreaName(?string $areaName): bool
+    {
+        if (empty($areaName)) {
+            return false;
+        }
+
+        return (bool) preg_match('/(?:^|[^a-zA-Z])SA(?:\d|[^a-zA-Z]|$)/i', trim($areaName));
+    }
+
     public function AdminManilaUpdateClientRequest(Request $request, $id)
     {
         $request->validate([
@@ -156,6 +165,7 @@ class AdminManilaClientsController extends Controller
             'phone_number_2' => 'nullable|string|max:20',
             'gender' => 'required|string',
             'area_id' => 'nullable|exists:areas,id',
+            'from_sa' => 'nullable|boolean',
             // Loan validation if loan_id is present
             'loan_id' => 'nullable|exists:clients_loans,id',
             'pn_number' => 'required_with:loan_id|string|unique:clients_loans,pn_number,' . $request->loan_id,
@@ -175,6 +185,7 @@ class AdminManilaClientsController extends Controller
                 'phone' => $request->phone,
                 'phone_number_2' => $request->phone_number_2,
                 'gender' => $request->gender,
+                'from_sa' => $request->boolean('from_sa'),
             ];
 
             if ($request->filled('area_id')) {
@@ -216,9 +227,16 @@ class AdminManilaClientsController extends Controller
         $oldName = $oldArea ? ($oldArea->location_name . ' - ' . $oldArea->areas_name) : 'Unknown Area';
         $newName = $newArea ? ($newArea->location_name . ' - ' . $newArea->areas_name) : 'Unknown Area';
 
-        $client->update([
+        $updateData = [
             'area_id' => $request->area_id,
-        ]);
+        ];
+
+        // Automatically tag client as FROM SA when transferred from any SA area (e.g. FC-SA1) to a regular area (e.g. FC1)
+        if ($this->isSaAreaName($oldArea->areas_name ?? null) && !$this->isSaAreaName($newArea->areas_name ?? null)) {
+            $updateData['from_sa'] = true;
+        }
+
+        $client->update($updateData);
 
         try {
             DB::table('area_notifications')->insert([
@@ -820,6 +838,7 @@ class AdminManilaClientsController extends Controller
             $reportRows[] = (object)[
                 'client_id' => $c->id,
                 'fullname' => $displayName,
+                'from_sa' => (bool) ($c->from_sa ?? false),
                 'balance' => $balance,
                 'has_balance' => $hasBalance,
                 'has_zero_payment' => ($totalPaidThisWeek <= 0),

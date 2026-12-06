@@ -98,7 +98,13 @@
                                 </div>
 
                                 <div class="card-body">
-                                    <p><strong>Full Name:</strong> {{ $client->fullname }}</p>
+                                    <p>
+                                        <strong>Full Name:</strong>
+                                        <span class="{{ !empty($client->from_sa) ? 'text-success font-weight-bold' : '' }}">{{ $client->fullname }}</span>
+                                        @if (!empty($client->from_sa))
+                                            <span class="badge badge-success ml-1">FROM SA</span>
+                                        @endif
+                                    </p>
                                     <p><strong>Phone:</strong> {{ $client->phone }}</p>
                                     <p><strong>Gender:</strong> {{ $client->gender }}</p>
                                     <p><strong>Phone 2:</strong> {{ $client->phone_number_2 }}</p>

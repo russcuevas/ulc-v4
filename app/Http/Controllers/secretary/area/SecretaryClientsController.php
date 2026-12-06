@@ -180,6 +180,7 @@ class SecretaryClientsController extends Controller
             'phone_number_2' => 'nullable|string|max:20',
             'gender'   => 'required|string',
             'area_id'  => 'nullable|exists:areas,id',
+            'from_sa'  => 'nullable|boolean',
             // Loan validation if loan_id is present
             'loan_id' => 'nullable|exists:clients_loans,id',
             'pn_number' => 'required_with:loan_id|string|unique:clients_loans,pn_number,' . $request->loan_id,
@@ -199,6 +200,7 @@ class SecretaryClientsController extends Controller
                 'phone'    => $request->phone,
                 'phone_number_2' => $request->phone_number_2,
                 'gender'   => $request->gender,
+                'from_sa'  => $request->boolean('from_sa'),
             ];
 
             if ($request->filled('area_id')) {
@@ -745,6 +747,7 @@ class SecretaryClientsController extends Controller
             $reportRows[] = (object)[
                 'client_id' => $c->id,
                 'fullname' => $displayName,
+                'from_sa' => (bool) ($c->from_sa ?? false),
                 'balance' => $balance,
                 'has_balance' => $hasBalance,
                 'has_zero_payment' => ($totalPaidThisWeek <= 0),
