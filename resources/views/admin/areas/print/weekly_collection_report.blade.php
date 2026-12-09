@@ -195,6 +195,45 @@
             white-space: nowrap;
         }
 
+        .fully-paid-cell {
+            background-color: #f0fdf4 !important;
+            color: #15803d !important;
+            text-align: center;
+            vertical-align: middle;
+            padding: 6px 4px !important;
+            min-width: 100px;
+        }
+
+        .fully-paid-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+
+        .fully-paid-badge {
+            font-size: 10px;
+            font-weight: 700;
+            color: #15803d;
+            background: #dcfce7;
+            border: 1px solid #86efac;
+            border-radius: 3px;
+            padding: 1px 6px;
+            line-height: 1.25;
+            display: inline-block;
+            white-space: nowrap;
+        }
+
+        .fully-paid-sub {
+            font-size: 9.5px;
+            font-weight: 600;
+            color: #166534;
+            font-style: italic;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+
         thead {
             display: table-header-group;
         }
@@ -453,6 +492,26 @@
                 color: #666 !important;
             }
 
+            .fully-paid-cell {
+                background-color: #f0fdf4 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                padding: 3px 2px !important;
+            }
+
+            .fully-paid-badge {
+                font-size: 8.5px !important;
+                color: #15803d !important;
+                background: #dcfce7 !important;
+                border: 0.5px solid #86efac !important;
+                padding: 0 4px !important;
+            }
+
+            .fully-paid-sub {
+                font-size: 8px !important;
+                color: #166534 !important;
+            }
+
             .total-row td {
                 background-color: #4a90e2 !important;
                 -webkit-print-color-adjust: exact !important;
@@ -682,14 +741,14 @@
                 </thead>
                 <tbody>
                     @forelse ($reportRows as $row)
-                        @if ($row->has_zero_payment && isset($row->has_balance) && !$row->has_balance)
+                        @if ($row->has_zero_payment && isset($row->has_balance) && !$row->has_balance && empty($selectedClientId) && empty($selectedClientIds))
                             @continue
                         @endif
                         <tr>
                             @php
                                 $nameColorClass = !empty($row->from_sa)
                                     ? 'text-from-sa'
-                                    : ($row->has_zero_payment ? 'text-no-payment' : '');
+                                    : ($row->has_zero_payment && ($row->has_balance ?? true) ? 'text-no-payment' : '');
                             @endphp
                             <td class="client-name-cell {{ $nameColorClass }}">
                                 {{ $row->fullname }}
@@ -698,9 +757,17 @@
                                 @php
                                     $col = $row->payments[$date] ?? null;
                                     $pDetail = $row->payment_details[$date] ?? null;
+                                    $isFullyPaidCell = !empty($pDetail['is_fully_paid']);
                                 @endphp
                                 @if ($col !== null && $col > 0)
                                     <td class="paid-cell">{{ number_format($col, 2) }}</td>
+                                @elseif ($isFullyPaidCell)
+                                    <td class="fully-paid-cell">
+                                        <div class="fully-paid-content">
+                                            <span class="fully-paid-badge">Fully paid</span>
+                                            <span class="fully-paid-sub">(no balance)</span>
+                                        </div>
+                                    </td>
                                 @else
                                     @php
                                         $hasImage = !empty($pDetail['image']);

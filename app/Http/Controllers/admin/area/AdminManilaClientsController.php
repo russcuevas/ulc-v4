@@ -702,6 +702,14 @@ class AdminManilaClientsController extends Controller
             ->get()
             ->groupBy('client_id');
 
+        // Fetch last paid date per loan to detect dates after a loan became fully paid (zero balance)
+        $loanLastPaidDates = DB::table('clients_payments')
+            ->whereIn('client_id', $allClientIds)
+            ->where('collection', '>', 0)
+            ->select('client_loans_id', DB::raw('MAX(due_date) as last_paid_date'))
+            ->groupBy('client_loans_id')
+            ->pluck('last_paid_date', 'client_loans_id');
+
         // Fetch payments for these clients in the date range
         $payments = DB::table('clients_payments')
             ->whereIn('client_id', $allClientIds)
@@ -760,6 +768,61 @@ class AdminManilaClientsController extends Controller
         $compareDate = $endDate->copy()->startOfDay();
 
         foreach ($allClients as $c) {
+            $clientLoans = $loans[$c->id] ?? collect();
+            // Look for any active loan with positive balance first, otherwise latest loan
+            $latestLoan = $clientLoans->first(function ($l) {
+                $lStatus = strtolower((string)($l->status ?? ''));
+                return (float)($l->balance ?? 0) > 0 && $lStatus !== 'paid' && $lStatus !== 'settled';
+            }) ?? $clientLoans->first() ?? null;
+
+            $balance = (float)($latestLoan->balance ?? 0);
+            $latestLoanStatus = strtolower((string)($latestLoan->status ?? ''));
+            $isLoanPaid = ($latestLoan && ($latestLoanStatus === 'paid' || $latestLoanStatus === 'settled' || $balance <= 0));
+            $hasBalance = ($balance > 0 && !$isLoanPaid);
+            $loanEnd = !empty($latestLoan->loan_to) ? \Carbon\Carbon::parse($latestLoan->loan_to)->startOfDay() : null;
+
+            $isFullyPaidOnDate = function (string $dateStr) use ($clientLoans, $loanLastPaidDates, $hasBalance): bool {
+                if ($clientLoans->isEmpty()) {
+                    return false;
+                }
+
+                $hasPaidLoanBeforeDate = false;
+                foreach ($clientLoans as $loanItem) {
+                    $lBal = (float)($loanItem->balance ?? 0);
+                    $lStatus = strtolower((string)($loanItem->status ?? ''));
+                    $lIsPaid = ($lStatus === 'paid' || $lStatus === 'settled' || $lBal <= 0);
+                    $lFrom = !empty($loanItem->loan_from)
+                        ? \Carbon\Carbon::parse($loanItem->loan_from)->format('Y-m-d')
+                        : null;
+
+                    if (!$lIsPaid) {
+                        if ($lFrom === null || $dateStr >= $lFrom) {
+                            return false;
+                        }
+                    } else {
+                        $rawLastPaid = $loanLastPaidDates[$loanItem->id] ?? null;
+                        $lastPaidStr = $rawLastPaid
+                            ? \Carbon\Carbon::parse($rawLastPaid)->format('Y-m-d')
+                            : null;
+
+                        if ($lastPaidStr !== null) {
+                            if (($lFrom === null || $dateStr >= $lFrom) && $dateStr <= $lastPaidStr) {
+                                return false;
+                            }
+                            if ($dateStr > $lastPaidStr) {
+                                $hasPaidLoanBeforeDate = true;
+                            }
+                        } else {
+                            if ($lFrom === null || $dateStr >= $lFrom) {
+                                $hasPaidLoanBeforeDate = true;
+                            }
+                        }
+                    }
+                }
+
+                return $hasPaidLoanBeforeDate || !$hasBalance;
+            };
+
             $clientPayments = [];
             $clientPaymentDetails = [];
             $totalPaidThisWeek = 0;
@@ -776,40 +839,32 @@ class AdminManilaClientsController extends Controller
                         'image' => null,
                         'remarks' => null,
                         'is_no_payment' => false,
+                        'is_fully_paid' => false,
                         'has_record' => true,
                     ];
                     $totalPaidThisWeek += $colAmt;
                 } else {
+                    $isFullyPaidCell = $isFullyPaidOnDate($d);
                     $clientPayments[$d] = null; // No payment
                     $clientPaymentDetails[$d] = [
                         'amount' => 0,
-                        'type' => $pDetail['type'] ?? 'NO PAYMENT',
-                        'image' => $pDetail['image'] ?? null,
-                        'remarks' => $pDetail['remarks'] ?? null,
-                        'is_no_payment' => true,
+                        'type' => $isFullyPaidCell ? 'FULLY PAID' : ($pDetail['type'] ?? 'NO PAYMENT'),
+                        'image' => $isFullyPaidCell ? null : ($pDetail['image'] ?? null),
+                        'remarks' => $isFullyPaidCell ? null : ($pDetail['remarks'] ?? null),
+                        'is_no_payment' => !$isFullyPaidCell,
+                        'is_fully_paid' => $isFullyPaidCell,
                         'has_record' => isset($pDetail),
                     ];
                 }
             }
-
-            $clientLoans = $loans[$c->id] ?? collect();
-            // Look for any active loan with positive balance first, otherwise latest loan
-            $latestLoan = $clientLoans->first(function ($l) {
-                return (float)($l->balance ?? 0) > 0 && ($l->status ?? '') !== 'paid';
-            }) ?? $clientLoans->first() ?? null;
-
-            $balance = (float)($latestLoan->balance ?? 0);
-            $isLoanPaid = ($latestLoan && (($latestLoan->status ?? '') === 'paid' || $balance <= 0));
-            $hasBalance = ($balance > 0 && !$isLoanPaid);
-            $loanEnd = !empty($latestLoan->loan_to) ? \Carbon\Carbon::parse($latestLoan->loan_to)->startOfDay() : null;
 
             // Determine if lapsed or active
             $isLapsed = ($hasBalance && $loanEnd && $compareDate->gt($loanEnd)) || (!empty($clientLapsedPayments[$c->id]) && $hasBalance);
             $isActive = (!$isLapsed) && ($hasBalance || $totalPaidThisWeek > 0);
 
             // Exclude clients who are zero balance / already paid and have no payments this week
-            // (If they made a payment within this week, keep them so collection totals remain accurate)
-            if (!$hasBalance && $totalPaidThisWeek <= 0) {
+            // (Keep them if they made a payment this week OR were explicitly selected in the filter)
+            if (empty($filterClientIds) && !$hasBalance && $totalPaidThisWeek <= 0) {
                 continue;
             }
 
