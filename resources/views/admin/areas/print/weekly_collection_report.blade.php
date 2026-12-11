@@ -234,6 +234,45 @@
             white-space: nowrap;
         }
 
+        .new-client-cell {
+            background-color: #eff6ff !important;
+            color: #1d4ed8 !important;
+            text-align: center;
+            vertical-align: middle;
+            padding: 6px 4px !important;
+            min-width: 100px;
+        }
+
+        .new-client-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+        }
+
+        .new-client-badge {
+            font-size: 10px;
+            font-weight: 700;
+            color: #1d4ed8;
+            background: #dbeafe;
+            border: 1px solid #93c5fd;
+            border-radius: 3px;
+            padding: 1px 6px;
+            line-height: 1.25;
+            display: inline-block;
+            white-space: nowrap;
+        }
+
+        .new-client-sub {
+            font-size: 9.5px;
+            font-weight: 600;
+            color: #1e40af;
+            font-style: italic;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+
         thead {
             display: table-header-group;
         }
@@ -512,6 +551,26 @@
                 color: #166534 !important;
             }
 
+            .new-client-cell {
+                background-color: #eff6ff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                padding: 3px 2px !important;
+            }
+
+            .new-client-badge {
+                font-size: 8.5px !important;
+                color: #1d4ed8 !important;
+                background: #dbeafe !important;
+                border: 0.5px solid #93c5fd !important;
+                padding: 0 4px !important;
+            }
+
+            .new-client-sub {
+                font-size: 8px !important;
+                color: #1e40af !important;
+            }
+
             .total-row td {
                 background-color: #4a90e2 !important;
                 -webkit-print-color-adjust: exact !important;
@@ -746,9 +805,10 @@
                         @endif
                         <tr>
                             @php
+                                $hasActualNoPayment = $row->has_actual_no_payment ?? true;
                                 $nameColorClass = !empty($row->from_sa)
                                     ? 'text-from-sa'
-                                    : ($row->has_zero_payment && ($row->has_balance ?? true) ? 'text-no-payment' : '');
+                                    : ($row->has_zero_payment && ($row->has_balance ?? true) && $hasActualNoPayment ? 'text-no-payment' : '');
                             @endphp
                             <td class="client-name-cell {{ $nameColorClass }}">
                                 {{ $row->fullname }}
@@ -757,10 +817,18 @@
                                 @php
                                     $col = $row->payments[$date] ?? null;
                                     $pDetail = $row->payment_details[$date] ?? null;
+                                    $isNewClientCell = !empty($pDetail['is_new_client']);
                                     $isFullyPaidCell = !empty($pDetail['is_fully_paid']);
                                 @endphp
                                 @if ($col !== null && $col > 0)
                                     <td class="paid-cell">{{ number_format($col, 2) }}</td>
+                                @elseif ($isNewClientCell)
+                                    <td class="new-client-cell">
+                                        <div class="new-client-content">
+                                            <span class="new-client-badge">New client</span>
+                                            <span class="new-client-sub">(New release)</span>
+                                        </div>
+                                    </td>
                                 @elseif ($isFullyPaidCell)
                                     <td class="fully-paid-cell">
                                         <div class="fully-paid-content">

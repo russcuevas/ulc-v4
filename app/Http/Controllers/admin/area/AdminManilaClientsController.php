@@ -823,9 +823,20 @@ class AdminManilaClientsController extends Controller
                 return $hasPaidLoanBeforeDate || !$hasBalance;
             };
 
+            $earliestLoanFrom = $clientLoans
+                ->pluck('loan_from')
+                ->filter()
+                ->map(fn($dt) => \Carbon\Carbon::parse($dt)->format('Y-m-d'))
+                ->sort()
+                ->first();
+
+            $clientStartDate = $earliestLoanFrom
+                ?? (!empty($c->created_at) ? \Carbon\Carbon::parse($c->created_at)->timezone('Asia/Manila')->format('Y-m-d') : null);
+
             $clientPayments = [];
             $clientPaymentDetails = [];
             $totalPaidThisWeek = 0;
+            $hasActualNoPayment = false;
 
             foreach ($dates as $d) {
                 $colAmt = $paymentMap[$c->id][$d] ?? null;
@@ -840,19 +851,28 @@ class AdminManilaClientsController extends Controller
                         'remarks' => null,
                         'is_no_payment' => false,
                         'is_fully_paid' => false,
+                        'is_new_client' => false,
                         'has_record' => true,
                     ];
                     $totalPaidThisWeek += $colAmt;
                 } else {
-                    $isFullyPaidCell = $isFullyPaidOnDate($d);
+                    $isNewClientCell = ($clientStartDate !== null && $d < $clientStartDate);
+                    $isFullyPaidCell = !$isNewClientCell && $isFullyPaidOnDate($d);
+                    $isNoPaymentCell = !$isNewClientCell && !$isFullyPaidCell;
+                    if ($isNoPaymentCell) {
+                        $hasActualNoPayment = true;
+                    }
                     $clientPayments[$d] = null; // No payment
                     $clientPaymentDetails[$d] = [
                         'amount' => 0,
-                        'type' => $isFullyPaidCell ? 'FULLY PAID' : ($pDetail['type'] ?? 'NO PAYMENT'),
-                        'image' => $isFullyPaidCell ? null : ($pDetail['image'] ?? null),
-                        'remarks' => $isFullyPaidCell ? null : ($pDetail['remarks'] ?? null),
-                        'is_no_payment' => !$isFullyPaidCell,
+                        'type' => $isNewClientCell
+                            ? 'NEW CLIENT'
+                            : ($isFullyPaidCell ? 'FULLY PAID' : ($pDetail['type'] ?? 'NO PAYMENT')),
+                        'image' => $isNoPaymentCell ? ($pDetail['image'] ?? null) : null,
+                        'remarks' => $isNoPaymentCell ? ($pDetail['remarks'] ?? null) : null,
+                        'is_no_payment' => $isNoPaymentCell,
                         'is_fully_paid' => $isFullyPaidCell,
+                        'is_new_client' => $isNewClientCell,
                         'has_record' => isset($pDetail),
                     ];
                 }
@@ -897,6 +917,7 @@ class AdminManilaClientsController extends Controller
                 'balance' => $balance,
                 'has_balance' => $hasBalance,
                 'has_zero_payment' => ($totalPaidThisWeek <= 0),
+                'has_actual_no_payment' => $hasActualNoPayment,
                 'payments' => $clientPayments,
                 'payment_details' => $clientPaymentDetails,
                 'total_paid' => $totalPaidThisWeek,
